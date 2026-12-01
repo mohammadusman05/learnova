@@ -83,7 +83,9 @@ const PlainChatScreen = ({ subject, onUpdate, apiKey }) => {
     setInput(""); setError(""); setPending(q); setBusy(true); setOpen(false);
     try {
       const d = await requestClaude(apiKey, plainChatBody(subjRef.current, cur, q), { feature: "plain-chat" });
-      const answer = (d.content || []).filter(c => c.type === "text").map(c => c.text).join("");
+      // still cut off after Learnova asked Claude to carry on (rare) → say so, so the learner knows the answer is incomplete
+      const answer = (d.content || []).filter(c => c.type === "text").map(c => c.text).join("")
+        + (d.cut_off ? "\n\n(This answer stopped at the length limit. Type \"continue\" to get the rest.)" : "");
       commit(addExchange(subjRef.current, q, answer, askedAt, Date.now(), sentWith));
     } catch (e) { setError(e.message); setInput(q); }   // nothing saved; the question goes back in the box to try again
     setPending(null); setBusy(false);

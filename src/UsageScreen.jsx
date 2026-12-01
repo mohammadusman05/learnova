@@ -1,14 +1,25 @@
 import React, { useState } from 'react';
-import { usageSummary, usageCsv, getUsage, getBudget, setBudget, FEATURES, GROUPS, PRICES_NOTE, WARN_AT, usd } from './claudeApi.js';
+import { usageSummary, usageCsv, getUsage, getBudget, setBudget, FEATURES, GROUPS, PRICES_NOTE, WARN_AT, usd, callStats, callLogCsv, getCallLog, MAX_CALL_LOG, MAX_CONTINUES } from './claudeApi.js';
 import { useAiState } from './AiStatus.jsx';
 import { currentLearnerCode } from './privacy.js';
 
 // ============================================================
 // TA point 20 — Usage & cost: token meter, spending cap, usage CSV (for the cost table)
+// System engineering (Dec 2026) — speed & reliability: response time per AI call, failed calls, retries, cut-off answers
 // ============================================================
 const fmtTokens = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n);
 const money4 = (n) => n > 0 && n < 0.01 ? `$${n.toFixed(4)}` : usd(n);
 const pad = (n) => String(n).padStart(2, "0");
+const secs = (ms) => ms === null || ms === undefined ? "–" : `${(ms / 1000).toFixed(1)} s`;
+const pct = (a, b) => b ? `${Math.round((100 * a) / b)}%` : "0%";
+const saveCsv = (text, name) => {
+  const blob = new Blob(["\uFEFF" + text], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
 
 const UsageScreen = () => {
   const { budget } = useAiState();
@@ -20,6 +31,9 @@ const UsageScreen = () => {
   const total = range === "month" ? s.month : s.all;
 
   const save = () => { try { const n = setBudget(input); setInput(String(n)); setMsg(`Saved — monthly budget is now ${usd(n)}.`); } catch (e) { setMsg(e.message); } };
+  const cs = callStats(getCallLog());
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const downloadCalls = () => saveCsv(callLogCsv(getCallLog()), `learnova-ai-calls-${currentLearnerCode() || "learner"}-${today()}.csv`);
   const download = () => {
     const blob = new Blob(["﻿" + usageCsv(getUsage())], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -115,6 +129,46 @@ const UsageScreen = () => {
             </tbody>
           </table>
         )}
+      </div>
+
+      <div className="card mb20 speed-card" style={{ padding: 18 }}>
+        <div className="card-label">SPEED & RELIABILITY (LAST {MAX_CALL_LOG} AI CALLS)</div>
+        <div className="txs t3" style={{ lineHeight: 1.7, marginTop: 6, marginBottom: 12 }}>
+          How long each AI call took (from sending the request to having the full answer, retries included) and whether it worked.
+          Busy or unreachable → Learnova waits and tries again (up to 2 retries). An answer cut off at the length limit is continued (up to {MAX_CONTINUES} times).
+        </div>
+        {!cs.calls ? <div className="txs t3">No AI calls logged yet. (Calls made before this page was added are not in the log.)</div> : (<>
+          <div className="f g12 mb12" style={{ flexWrap: "wrap" }}>
+            {[["CALLS LOGGED", cs.calls, cs.since ? `since ${new Date(cs.since).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}` : ""],
+              ["TYPICAL TIME", secs(cs.medianMs), "median (half the calls were faster)"],
+              ["SLOW CALLS", secs(cs.p95Ms), `95 in 100 calls were faster · slowest ${secs(cs.maxMs)}`],
+              ["FAILED", cs.failed, `${pct(cs.failed, cs.calls)} of calls · ${cs.retries} retr${cs.retries === 1 ? "y" : "ies"}`],
+              ["CUT-OFF ANSWERS", cs.continued, `continued · ${cs.cutOff} still cut off`]].map(([label, big, small]) => (
+              <div key={label} className="usage-tile speed-tile" style={{ flex: 1, minWidth: 130, padding: "10px 12px", border: "1px solid var(--b1)", borderRadius: 10 }}>
+                <div className="card-label" style={{ margin: 0 }}>{label}</div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: "var(--t1)", margin: "2px 0" }}>{big}</div>
+                <div className="txs t3">{small}</div>
+              </div>
+            ))}
+          </div>
+          <table className="speed-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+            <thead><tr style={{ textAlign: "left", color: "var(--t3)", fontFamily: "var(--mono)", fontSize: 10, letterSpacing: "1px" }}>
+              <th style={{ padding: "6px 4px" }}>FEATURE</th><th style={{ textAlign: "right" }}>CALLS</th><th style={{ textAlign: "right" }}>TYPICAL</th>
+              <th style={{ textAlign: "right" }}>SLOW (95%)</th><th style={{ textAlign: "right" }}>FAILED</th><th style={{ textAlign: "right" }}>RETRIES</th><th style={{ textAlign: "right" }}>CONTINUED</th>
+            </tr></thead>
+            <tbody>
+              {Object.entries(cs.byFeature).sort((a, b) => b[1].calls - a[1].calls).map(([k, f]) => (
+                <tr key={k} className="speed-feature" style={{ borderTop: "1px solid var(--b1)", color: "var(--t2)" }}>
+                  <td style={{ padding: "5px 4px" }}>{FEATURES[k]?.label || k}</td><td style={{ textAlign: "right" }}>{f.calls}</td>
+                  <td style={{ textAlign: "right" }}>{secs(f.medianMs)}</td><td style={{ textAlign: "right" }}>{secs(f.p95Ms)}</td>
+                  <td style={{ textAlign: "right", color: f.failed ? "#dc2626" : undefined }}>{f.failed}</td><td style={{ textAlign: "right" }}>{f.retries}</td>
+                  <td style={{ textAlign: "right" }}>{f.continued}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>)}
+        <button className="btn btn-secondary btn-sm download-calls" style={{ marginTop: 12 }} disabled={!cs.calls} onClick={downloadCalls}>⬇ Download AI call log (CSV)</button>
       </div>
 
       <div className="card" style={{ padding: 18 }}>

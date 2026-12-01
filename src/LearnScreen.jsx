@@ -74,7 +74,13 @@ const LearnScreen = ({ subject, onUpdate, initialId, initialMode, apiKey, onGoTo
 
   // ...
   const scrollPctRef = useRef(0);
+  // Bug fix (pilot feedback, Dec 2026): reading only counts once the explanation itself is on screen.
+  // Before, the short "loading…" lines fitted on the screen, so the page showed "100% read" and unlocked the quiz
+  // while the explanation was still being written.
+  const STILL_LOADING=["loading-doc","loading-kb","loading-check"];
+  const explanationShown=messages.some(m=>m.role==="doc"||m.role==="kb"||(m.role==="ai"&&!m.note&&!String(m.content||"").startsWith("Error:")))&&!messages.some(m=>STILL_LOADING.includes(m.role));
   const handleScroll=(e)=>{
+    if(!explanationShown) return;
     const el=e.target;
     const scrolled=el.scrollTop+el.clientHeight;
     const total=el.scrollHeight;
@@ -93,7 +99,7 @@ const LearnScreen = ({ subject, onUpdate, initialId, initialMode, apiKey, onGoTo
 
   // ...
   useEffect(()=>{
-    if(messages.length>0 && msgContainerRef.current){
+    if(explanationShown && msgContainerRef.current){
       const el=msgContainerRef.current;
       setTimeout(()=>{
         if(!el) return;

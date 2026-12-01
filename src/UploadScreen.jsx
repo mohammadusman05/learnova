@@ -26,7 +26,7 @@ const UploadScreen = ({ subject, onUpdate, apiKey }) => {
           {type:"image",source:{type:"base64",media_type:mime,data:b64}},
           {type:"text",text:"Extract all readable text from this image. Return only the raw text content, preserving structure as much as possible."}
         ]}]
-      },{feature:"upload-read"});
+      },{feature:"upload-read",continueCutOff:false});   // keeps the "text was cut short" warning for very long scanned files
     return d.content?.[0]?.text||"";
   };
 
@@ -72,7 +72,7 @@ const UploadScreen = ({ subject, onUpdate, apiKey }) => {
                 {type:"document",source:{type:"base64",media_type:"application/pdf",data:b64}},
                 {type:"text",text:"Extract all the text content from this PDF document. Return only the raw text, preserving paragraph structure. "+LECTURE_GUARD}
               ]}]
-            },{feature:"upload-read"});
+            },{feature:"upload-read",continueCutOff:false});   // keeps the "text was cut short" warning for very long scanned files
           const extracted=d.content?.[0]?.text||"";
           if(!extracted||extracted.length<30){
             setStep(""); setLoading(false);

@@ -35,6 +35,7 @@ export const myDataBackup = (subjects, now = Date.now()) => ({
   app: "Learnova", exportedAt: new Date(now).toISOString(),
   learnerCode: safeGet(CODE_KEY) || "", consent: getConsent(), subjects: subjects || {},
   aiUsage: parseOr(safeGet("learnova_usage")), aiBudget: parseOr(safeGet("learnova_budget")),   // point 20: counts only, no text
+  aiCallLog: parseOr(safeGet("learnova_calls")),   // system engineering: time taken and success/failure per AI call, no text
 });
 /** Removes every Learnova item from this browser. Returns the keys removed. */
 export const deleteAllMyData = () => {

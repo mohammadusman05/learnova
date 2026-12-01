@@ -1,0 +1,12 @@
+# keep the Docker build small and never copy private or generated files into the image
+node_modules
+dist
+.git
+assets
+*.pdf
+*.zip
+*.log
+*.csv
+*.json.bak
+.env
+.env.*

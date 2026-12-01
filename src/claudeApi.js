@@ -5,6 +5,8 @@
 //   • stops AI calls when this browser's monthly budget is used up (spending cap; default $5)
 //   • retries when Claude is busy, and turns Claude's errors into clear messages (fallback)
 //   • tells the app when AI is paused (no credit, budget used up, no internet) so the rest keeps working
+//   • (system engineering, Dec 2026) logs every call's response time, failures and retries (AI call log + CSV),
+//     and carries on answers that Claude cut off at the length limit instead of showing half an answer
 // Counts and budget stay in this browser only (localStorage), like everything else in Learnova.
 // ============================================================
 import { currentLearnerCode } from './privacy.js';
@@ -16,6 +18,9 @@ export const PRICES = { [MODEL]: { input: 1, output: 5, cacheWrite: 1.25, cacheR
 export const PRICES_NOTE = "Claude Haiku 4.5: $1 per million input tokens, $5 per million output tokens (Anthropic price list, October 2026).";
 export const USAGE_KEY = "learnova_usage";
 export const BUDGET_KEY = "learnova_budget";
+export const CALLS_KEY = "learnova_calls";   // system engineering: one row per AI call (time taken, success/failure) — numbers only, no text
+export const MAX_CALL_LOG = 1000;           // newest calls kept in this browser (oldest dropped first)
+export const MAX_CONTINUES = 2;             // an answer cut off at the length limit is continued at most this many times
 export const DEFAULT_BUDGET = 5;    // US$ per calendar month, per browser
 export const WARN_AT = 0.8;         // warn at 80% of the budget
 export const RETRY_WAITS = [2000, 6000];   // busy / rate-limited / network → wait and try again (2 retries)
@@ -131,6 +136,46 @@ export const usageCsv = (usage = getUsage(), learnerCode = currentLearnerCode())
   return [USAGE_COLUMNS, ...rows].map(r => r.map(cell).join(",")).join("\r\n");
 };
 
+// ── 1b. AI call log: response time, failures, retries, cut-off answers (system engineering) ──
+// One entry per request from a Learnova screen (its retries and continuations included), newest last.
+export const getCallLog = () => { const l = read(CALLS_KEY, null); return Array.isArray(l) ? l : []; };
+export const logCall = (entry) => {
+  const l = getCallLog();
+  l.push(entry);
+  if (l.length > MAX_CALL_LOG) l.splice(0, l.length - MAX_CALL_LOG);
+  write(CALLS_KEY, l); notify();
+  return entry;
+};
+/** nearest-rank percentile of a list of numbers (p = 50 → median, 95 → 95th percentile) */
+export const percentile = (nums, p) => {
+  const s = nums.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!s.length) return null;
+  return s[Math.min(s.length - 1, Math.max(0, Math.ceil((p / 100) * s.length) - 1))];
+};
+const statsOf = (rows) => {
+  const okMs = rows.filter(r => r.ok).map(r => r.ms);
+  return {
+    calls: rows.length, ok: okMs.length, failed: rows.filter(r => !r.ok).length,
+    retries: rows.reduce((a, r) => a + (r.retries || 0), 0),
+    continued: rows.filter(r => r.continued > 0).length, cutOff: rows.filter(r => r.cutOff).length,
+    avgMs: okMs.length ? Math.round(okMs.reduce((a, b) => a + b, 0) / okMs.length) : null,
+    medianMs: percentile(okMs, 50), p95Ms: percentile(okMs, 95), maxMs: okMs.length ? Math.max(...okMs) : null,
+  };
+};
+/** totals + per feature, for the Usage & cost page (response times count successful calls only) */
+export const callStats = (log = getCallLog()) => {
+  const byFeature = {};
+  for (const r of log) (byFeature[r.feature] ||= []).push(r);
+  return { ...statsOf(log), since: log[0]?.at || null, byFeature: Object.fromEntries(Object.entries(byFeature).map(([k, rows]) => [k, statsOf(rows)])) };
+};
+const CALL_COLUMNS = ["learner_code", "time", "group", "feature", "ok", "response_ms", "http_requests", "retries", "continued", "still_cut_off", "error", "http_status", "input_tokens", "output_tokens", "cost_usd"];
+/** One row per AI call — time taken and whether it worked; no questions, answers or lecture text */
+export const callLogCsv = (log = getCallLog(), learnerCode = currentLearnerCode()) => {
+  const rows = log.map(r => [learnerCode, new Date(r.at).toISOString(), FEATURES[r.feature]?.group || "Other", r.feature, r.ok ? "yes" : "no", r.ms,
+    r.requests, r.retries || 0, r.continued || 0, r.cutOff ? "yes" : "no", r.error || "", r.status || "", r.input || 0, r.output || 0, (r.cost || 0).toFixed(6)]);
+  return [CALL_COLUMNS, ...rows].map(r => r.map(cell).join(",")).join("\r\n");
+};
+
 // ── 2. spending cap (this browser) ──
 export const getBudget = () => { const b = read(BUDGET_KEY, null); const n = Number(b?.monthlyUsd); return Number.isFinite(n) && n > 0 ? n : DEFAULT_BUDGET; };
 export const setBudget = (usd) => {
@@ -180,24 +225,16 @@ export const setPaused = (err) => {
 let wait = (ms) => new Promise(r => setTimeout(r, ms));
 export const setWaitForTests = (fn) => { wait = fn || ((ms) => new Promise(r => setTimeout(r, ms))); };
 
-/**
- * One request to Claude. body = Messages API body (model defaults to Learnova's model).
- * Returns Claude's full reply (content, usage, stop_reason). Throws AiError with a clear message.
- * opts.feature — what the call is for (else worked out from the system prompt); opts.skipBudget — the login key check
- */
-export const requestClaude = async (apiKey, body, { feature, skipBudget = false } = {}) => {
-  const b = { model: MODEL, ...body };
-  const what = feature || classifyPrompt(b.system);
-  if (!skipBudget) {
-    const bs = budgetState();
-    if (bs.level === "over") {
-      const err = new AiError(`This month's AI budget in Learnova (${usd(bs.limit)}) is used up. Raise it on the Usage & cost page to continue.`, "budget");
-      setPaused(err); throw err;
-    }
-  }
+// for tests: replace the clock used to time each call
+let clock = () => Date.now();
+export const setClockForTests = (fn) => { clock = fn || (() => Date.now()); };
+
+/** one HTTP request to Claude, retried when Claude is busy / rate-limited / unreachable; counts tokens; throws AiError */
+const sendWithRetries = async (apiKey, b, what, tally) => {
   let lastErr = null;
   for (let attempt = 0; attempt <= RETRY_WAITS.length; attempt++) {
-    if (attempt) await wait(RETRY_WAITS[attempt - 1]);
+    if (attempt) { await wait(RETRY_WAITS[attempt - 1]); tally.retries++; }
+    tally.requests++;
     let res, data = null;
     try {
       res = await fetch(API_URL, {
@@ -210,15 +247,92 @@ export const requestClaude = async (apiKey, body, { feature, skipBudget = false 
     const status = res.status ?? (data?.error ? 0 : 200);
     const ok = (res.ok ?? (status >= 200 && status < 300)) && data && !data.error;
     if (ok) {
-      recordUsage(what, b.model, data.usage || {});
-      if (aiStatus.paused) setPaused(null);
+      const u = data.usage || {};
+      recordUsage(what, b.model, u);
+      tally.input += (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+      tally.output += u.output_tokens || 0;
+      tally.cost = money(tally.cost + costOf(b.model, u));
       return data;
     }
     lastErr = data ? describeError(status, data, false) : describeError(status >= 400 ? status : 502, null, false);
     if (!RETRY_KINDS.has(lastErr.kind)) break;
   }
-  if (PAUSE_KINDS.has(lastErr.kind)) setPaused(lastErr);
   throw lastErr;
+};
+
+const textOf = (d) => (d?.content || []).filter(c => c.type === "text" || c.text).map(c => c.text || "").join("");
+const addUsage = (a = {}, u = {}) => {
+  const out = { ...a };
+  for (const k of ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]) if (u[k] !== undefined || a[k] !== undefined) out[k] = (a[k] || 0) + (u[k] || 0);
+  return out;
+};
+export const CONTINUE_ASK = "Your previous reply was cut off at the length limit. Continue it exactly where it stopped. Do not repeat anything and do not add an introduction.";
+
+/**
+ * Answers cut off at the length limit (stop_reason "max_tokens"): ask Claude to carry on, up to MAX_CONTINUES times,
+ * and join the pieces into one reply. Claude is given the text so far as the start of its own reply, so it carries on
+ * mid-sentence; if the API refuses that, it is asked in a new message instead. If carrying on fails, the part already
+ * received is kept (marked cut_off), so a paid-for answer is never thrown away.
+ */
+const continueIfCut = async (apiKey, b, what, first, tally) => {
+  if (first.stop_reason !== "max_tokens" || !textOf(first).trim() || !Array.isArray(b.messages)) return first;
+  let data = first, text = textOf(first), usage = { ...(first.usage || {}) }, askInNewMessage = false;
+  while (data.stop_reason === "max_tokens" && tally.continued < MAX_CONTINUES) {
+    if (budgetState().level === "over") { tally.continueError = "budget"; break; }
+    const sofar = text.replace(/\s+$/, "");   // the API refuses a half-written reply that ends in white space
+    const messages = askInNewMessage
+      ? [...b.messages, { role: "assistant", content: sofar }, { role: "user", content: CONTINUE_ASK }]
+      : [...b.messages, { role: "assistant", content: sofar }];
+    let next;
+    try { next = await sendWithRetries(apiKey, { ...b, messages }, what, tally); }
+    catch (e) {
+      if (!askInNewMessage && e.status === 400 && e.kind === "other") { askInNewMessage = true; continue; }   // model does not accept a half-written reply
+      tally.continueError = e.kind || "other"; break;
+    }
+    tally.continued++;
+    const more = textOf(next), gap = text.slice(sofar.length);   // gap = the white space taken off the end
+    text = /^\s/.test(more) ? sofar + more
+      : gap ? sofar + gap + more
+      : askInNewMessage && more && !/^[.,;:!?)\]}]/.test(more) ? `${sofar} ${more}` : sofar + more;
+    usage = addUsage(usage, next.usage);
+    data = next;
+  }
+  if (!tally.continued) return { ...first, cut_off: true };
+  return { ...data, content: [{ type: "text", text }], usage, continued: tally.continued, cut_off: data.stop_reason === "max_tokens" };
+};
+
+/**
+ * One request to Claude. body = Messages API body (model defaults to Learnova's model).
+ * Returns Claude's full reply (content, usage, stop_reason; continued / cut_off when the length limit was hit).
+ * Throws AiError with a clear message. Every call is written to the AI call log (time taken, worked or not).
+ * opts.feature — what the call is for (else worked out from the system prompt); opts.skipBudget — the login key check;
+ * opts.continueCutOff — carry on answers cut off at the length limit (default on; off for the key check and PDF reading)
+ */
+export const requestClaude = async (apiKey, body, { feature, skipBudget = false, continueCutOff = true } = {}) => {
+  const b = { model: MODEL, ...body };
+  const what = feature || classifyPrompt(b.system);
+  if (!skipBudget) {
+    const bs = budgetState();
+    if (bs.level === "over") {
+      const err = new AiError(`This month's AI budget in Learnova (${usd(bs.limit)}) is used up. Raise it on the Usage & cost page to continue.`, "budget");
+      setPaused(err); throw err;
+    }
+  }
+  const started = clock();
+  const tally = { requests: 0, retries: 0, continued: 0, input: 0, output: 0, cost: 0, continueError: "" };
+  const entry = (extra) => ({ at: started, feature: what, ms: Math.max(0, clock() - started), requests: tally.requests, retries: tally.retries,
+    continued: tally.continued, input: tally.input, output: tally.output, cost: tally.cost, ...extra });
+  try {
+    let data = await sendWithRetries(apiKey, b, what, tally);
+    if (continueCutOff) data = await continueIfCut(apiKey, b, what, data, tally);
+    logCall(entry({ ok: true, cutOff: data.stop_reason === "max_tokens" && what !== "key-test", error: tally.continueError ? `continue-${tally.continueError}` : "" }));
+    if (aiStatus.paused) setPaused(null);
+    return data;
+  } catch (e) {
+    logCall(entry({ ok: false, cutOff: false, error: e?.kind || "other", status: e?.status || 0 }));
+    if (PAUSE_KINDS.has(e?.kind)) setPaused(e);
+    throw e;
+  }
 };
 
 /** The usual text call used by every screen: callClaude(system, user, maxTokens, temperature) → reply text */
@@ -230,7 +344,7 @@ export const makeCaller = (apiKey, { defaultMaxTokens = 1500 } = {}) =>
 
 /** Login check: {ok:true} or {ok:false, error}. A key with no credit is let in (AI paused, the rest works). */
 export const testKey = async (apiKey) => {
-  try { await requestClaude(apiKey, { max_tokens: 10, messages: [{ role: "user", content: "hi" }] }, { feature: "key-test", skipBudget: true }); return { ok: true }; }
+  try { await requestClaude(apiKey, { max_tokens: 10, messages: [{ role: "user", content: "hi" }] }, { feature: "key-test", skipBudget: true, continueCutOff: false }); return { ok: true }; }
   catch (e) {
     if (e.kind === "invalid-key") { setPaused(null); return { ok: false, error: "Invalid API key. Please check and try again." }; }
     return { ok: true, warning: e.message };
