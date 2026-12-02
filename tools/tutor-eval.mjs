@@ -19,6 +19,12 @@
 //
 // 2) How well does the LLM judge agree with the person?
 //      node tools/tutor-eval.mjs --agreement <tutor-eval-results.csv>
+//
+// 3) Lecture-based vs general-knowledge tutor (mid-sem promise: "document-grounded vs knowledge-base tutor"):
+//      node tools/tutor-eval.mjs <questions.csv> <folder-with-the-PDFs> --general
+//    Same questions, same checks and same judge, but the tutor answers WITHOUT lecture passages, using the
+//    portal's "From Knowledge Base" instruction. The lecture pages are still found for each question, only to check
+//    the answer against them. Results go to tutor-eval-results-general.csv (the lecture run's file is not touched).
 // ============================================================
 import fs from 'fs';
 import path from 'path';
@@ -32,7 +38,8 @@ const MODEL = "claude-haiku-4-5-20251001"; // the same model as the portal
 const BATCH_DISCOUNT = 0.5;                  // TA point 20: the Message Batches API costs half
 const args = process.argv.slice(2);
 const usage = () => {
-  console.log('Score the tutor:   node tools/tutor-eval.mjs <questions.csv> <folder-with-the-PDFs> [--batch]   (set ANTHROPIC_API_KEY first)');
+  console.log('Score the tutor:   node tools/tutor-eval.mjs <questions.csv> <folder-with-the-PDFs> [--batch] [--general]   (set ANTHROPIC_API_KEY first)');
+  console.log('                   --general = the general-knowledge tutor (no lecture passages), saved as tutor-eval-results-general.csv');
   console.log('                   --batch = half price via Anthropic\'s Message Batches API; results can take minutes to hours');
   console.log('Judge vs human:    node tools/tutor-eval.mjs --agreement <tutor-eval-results.csv>');
 };
@@ -92,6 +99,9 @@ if (args[0] === '--agreement') {
 // ============================================================
   const [qFile, pdfDir] = args.filter(a => !a.startsWith('--'));
   const BATCH = args.includes('--batch');   // TA point 20: Anthropic's Message Batches API — half price, answers within 24 hours
+  const GENERAL = args.includes('--general'); // mid-sem promise: the same test for the general-knowledge tutor (no lecture passages)
+  // the portal's "From Knowledge Base" explanation instruction (LearnScreen), used as the general-knowledge tutor
+  const GENERAL_TUTOR_SYSTEM = `You are an expert AI tutor for "this course". Explain concepts clearly with examples and analogies. Use line breaks for readability.`;
   const KEY = process.env.ANTHROPIC_API_KEY;
   if (!qFile || !pdfDir) { usage(); process.exitCode = 1; }
   else if (!KEY) { console.log('Set your API key first, e.g. in PowerShell:  $env:ANTHROPIC_API_KEY="sk-ant-..."'); process.exitCode = 1; }
@@ -201,9 +211,11 @@ ${LECTURE_GUARD}`;
       } catch (e) { out[i].error = e.message; }
     }
     const live = items.map((r, i) => i).filter(i => !out[i].error);
-    // step 2 — the tutor answers exactly as in the portal's chat
-    const answers = await runAll(live.map(i => ({ id: `t${i}`, sys: tutorAnswerSystem('this course', ctx[i].concept.name) + ' ' + LECTURE_GUARD, maxTokens: 1000,
-      usr: ctx[i].passages.length ? `Lecture passages:\n${passagesForPrompt(ctx[i].passages)}\n\nLearner's question: ${items[i].question}` : `No lecture passages match this question.\n\nLearner's question: ${items[i].question}` })), 'Tutor answers');
+    // step 2 — the tutor answers exactly as in the portal's chat (or, with --general, from general knowledge only)
+    const answers = await runAll(live.map(i => GENERAL
+      ? { id: `t${i}`, sys: GENERAL_TUTOR_SYSTEM, maxTokens: 1000, usr: `Learner's question: ${items[i].question}` }
+      : { id: `t${i}`, sys: tutorAnswerSystem('this course', ctx[i].concept.name) + ' ' + LECTURE_GUARD, maxTokens: 1000,
+      usr: ctx[i].passages.length ? `Lecture passages:\n${passagesForPrompt(ctx[i].passages)}\n\nLearner's question: ${items[i].question}` : `No lecture passages match this question.\n\nLearner's question: ${items[i].question}` }), 'Tutor answers');
     for (const i of live) { const a = answers.get(`t${i}`); if (a?.error || !a) out[i].error = a?.error || 'no answer'; else out[i].tutor_answer = a.text; }
     const answered = live.filter(i => !out[i].error);
     // step 3 — the checks: groundedness (same prompt as the portal) + accuracy (answer key) or rubric (open question)
@@ -244,7 +256,7 @@ ${LECTURE_GUARD}`;
     const keyRows = out.filter(r => r.type === 'key' && r.judge_verdict);
     const openRows = out.filter(r => r.type === 'open' && r.rubric_correctness !== '');
     const g = out.filter(r => r.groundedness_pct !== '').map(r => Number(r.groundedness_pct));
-    console.log(`\nTUTOR EVALUATION — ${items.length} questions${failures ? ` (${failures} could not be scored — see the "error" column)` : ''}`);
+    console.log(`\nTUTOR EVALUATION${GENERAL ? ' (general-knowledge tutor, no lecture passages)' : ''} — ${items.length} questions${failures ? ` (${failures} could not be scored — see the "error" column)` : ''}`);
     console.log(`\nACCURACY (questions with an answer key): ${keyRows.length}`);
     console.log(`  Correct ${pct(keyRows.filter(r => r.judge_verdict === 'correct').length, keyRows.length)} · Partly ${pct(keyRows.filter(r => r.judge_verdict === 'partly').length, keyRows.length)} · Incorrect ${pct(keyRows.filter(r => r.judge_verdict === 'incorrect').length, keyRows.length)}`);
     console.log(`\nRUBRIC, LLM as judge (open questions): ${openRows.length}   — average out of 5`);
@@ -256,7 +268,7 @@ ${LECTURE_GUARD}`;
     const batch = (spent.batchInput * p.input + spent.batchOutput * p.output) * BATCH_DISCOUNT / 1e6;
     console.log(`\nCOST — ${spent.calls + spent.batchCalls} AI calls · ${spent.input + spent.batchInput} input tokens · ${spent.output + spent.batchOutput} output tokens · about $${(normal + batch).toFixed(4)}` +
       (BATCH ? ` (batch at half price: $${batch.toFixed(4)}; ${spent.calls} normal-price retr${spent.calls === 1 ? 'y' : 'ies'}: $${normal.toFixed(4)})` : ` (without --batch; with --batch it would be about $${(normal * BATCH_DISCOUNT).toFixed(4)})`));
-    const outFile = path.join(path.dirname(qFile), 'tutor-eval-results.csv');
+    const outFile = path.join(path.dirname(qFile), GENERAL ? 'tutor-eval-results-general.csv' : 'tutor-eval-results.csv');
     writeCsv(outFile, out);
     console.log(`\nPer-question results saved to ${outFile}`);
     console.log(`Rows marked human_check = yes: fill human_verdict (key questions: correct / partly / incorrect) or human_correctness (open: 1–5), then run --agreement.`);
