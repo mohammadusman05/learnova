@@ -54,7 +54,7 @@ const UsageScreen = () => {
   const barColor = budget.level === "over" ? "#dc2626" : budget.level === "warn" ? "#f59e0b" : "#16a34a";
 
   return (
-    <div className="fade" style={{ maxWidth: 900 }}>
+    <div className="fade">
       <div className="section-title mb4">💰 Usage & cost</div>
       <div className="txs t3 mb20" style={{ lineHeight: 1.7 }}>
         What the AI has cost in this browser, counted from the token numbers Claude sends back with every reply. {PRICES_NOTE}

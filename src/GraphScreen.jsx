@@ -93,6 +93,7 @@ const ConceptCard = ({ i, view, selected, dim, onToggle, onStudy, onRecheck, che
   );
 };
 
+const SEG_STATUS = { done: "Done", progress: "In progress", locked: "Locked", new: "Not started" };
 const FILTERS = [["all", "All"], ["done", "Done"], ["progress", "In progress"], ["locked", "Locked"], ["notLinked", "Not linked"]];
 
 const KnowledgeGraph = ({ subject, filterDocId, onGraphChange, onStudy, onRecheckOne, oneCheck, busy }) => {
@@ -103,6 +104,7 @@ const KnowledgeGraph = ({ subject, filterDocId, onGraphChange, onStudy, onRechec
   const [filter, setFilter] = useState("all");
   const [addId, setAddId] = useState("");
   const [linkMsg, setLinkMsg] = useState("");
+  const [hoverSeg, setHoverSeg] = useState(null);   // the progress box the pointer is on (shows its concept name)
 
   // Reset on doc change
   useEffect(() => { setSelected(null); setFilter("all"); }, [filterDocId]);
@@ -233,10 +235,13 @@ const KnowledgeGraph = ({ subject, filterDocId, onGraphChange, onStudy, onRechec
         <div className="kg-progress-left">
           <div className="kg-progress-title">
             <b>{view.counts.done} of {view.counts.all} concepts done</b>
-            <span>Tap a card to light up what it needs</span>
+            {hoverSeg && view.info[hoverSeg]
+              ? <span className="kg-seg-info"><b style={{fontSize:13,color:"var(--t1)"}}>{view.info[hoverSeg].name}</b> · {view.info[hoverSeg].score}% · {SEG_STATUS[view.info[hoverSeg].status] || "Not started"}</span>
+              : <span>Each box is one concept — point at a box to see which. Tap a card to light up what it needs.</span>}
           </div>
           <div className="kg-bar" style={barIds.length > 60 ? {gap:1} : null}>
-            {barIds.map(id => <span key={id} className={`kg-seg${segClass(id)}`} title={`${view.info[id].name} · ${view.info[id].score}%`}/>)}
+            {barIds.map(id => <span key={id} className={`kg-seg${segClass(id)}${hoverSeg === id ? " kg-seg-hover" : ""}`} title={`${view.info[id].name} · ${view.info[id].score}%`}
+              onMouseEnter={() => setHoverSeg(id)} onMouseLeave={() => setHoverSeg(h => (h === id ? null : h))}/>)}
           </div>
           <div className="kg-legend">
             <span><i className="kg-sw kg-seg-done"/>Done ({MASTERY_THRESHOLD}%+)</span>

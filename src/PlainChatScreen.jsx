@@ -92,7 +92,7 @@ const PlainChatScreen = ({ subject, onUpdate, apiKey }) => {
   };
 
   return (
-    <div className="fade plain-chat" style={{ maxWidth: 900 }}>
+    <div className="fade plain-chat">
       <div className="f ac jb mb8" style={{ flexWrap: "wrap", gap: 10 }}>
         <div>
           <div className="section-title" style={{ marginBottom: 2 }}>💬 AI Chat</div>

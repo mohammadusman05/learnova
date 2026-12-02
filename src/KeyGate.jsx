@@ -34,10 +34,10 @@ const KeyGate = ({ onUnlock, logo, notice }) => {
           <div style={{marginBottom:16,position:"relative",overflow:"hidden",borderRadius:12}}>
             <input type={show?"text":"password"} placeholder="Enter your Anthropic API key..."
               value={key} onChange={e=>setKey(e.target.value)} onKeyDown={e=>e.key==="Enter"&&verify()}
-              style={{width:"100%",background:"#f8fafc",border:`1.5px solid ${error?"#dc2626":"#e2e8f0"}`,borderRadius:12,padding:"13px 48px 13px 16px",color:"#0f172a",fontFamily:"var(--mono)",fontSize:13,outline:"none",transition:"all 0.2s"}}
+              style={{width:"100%",boxSizing:"border-box",background:"#f8fafc",border:`1.5px solid ${error?"#dc2626":"#e2e8f0"}`,borderRadius:12,padding:"13px 48px 13px 16px",color:"#0f172a",fontFamily:"var(--mono)",fontSize:13,outline:"none",transition:"all 0.2s"}}
               onFocus={e=>{e.target.style.borderColor="#ff6f61";e.target.style.boxShadow="0 0 0 3px rgba(255,111,97,0.12)";}}
               onBlur={e=>{e.target.style.borderColor=error?"#dc2626":"#e2e8f0";e.target.style.boxShadow="none";}}/>
-            <div style={{position:"absolute",right:14,top:"50%",transform:"translateY(-50%)",cursor:"pointer",fontSize:16,userSelect:"none"}} onClick={()=>setShow(s=>!s)}>{show?"🙈":"👁️"}</div>
+            <div className="key-eye" title={show?"Hide key":"Show key"} style={{position:"absolute",right:12,top:"50%",transform:"translateY(-50%)",width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",fontSize:16,lineHeight:1,userSelect:"none"}} onClick={()=>setShow(s=>!s)}>{show?"🙈":"👁️"}</div>
           </div>
           {error&&<div style={{fontSize:12,color:"#dc2626",fontFamily:"var(--mono)",marginBottom:16,padding:"10px 14px",background:"#fef2f2",borderRadius:8,border:"1px solid #fecaca"}}>{error}</div>}
           <button className="btn btn-primary btn-lg" style={{width:"100%",justifyContent:"center"}} onClick={verify} disabled={!key.trim()||loading}>

@@ -2,8 +2,10 @@
 // LOAD TEST (system engineering) — how fast and how reliable are Learnova's AI calls,
 // for one learner and for several learners at the same moment?
 //
-//   PowerShell (the key is typed in hidden, never shown or saved):
-//      $env:ANTHROPIC_API_KEY = Read-Host "Paste your API key"
+//   PowerShell (the key shows as ***** while you paste it, and is kept only for this PowerShell window):
+//      $s = Read-Host "Paste your API key" -AsSecureString
+//      $env:ANTHROPIC_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
+//   Never paste the key as plain text: a plain Read-Host shows it on screen, and typing it inside a command saves it in history.
 //      node tools/load-test.mjs
 //   Try the script without a key or any cost (pretend replies, random delays and "Claude is busy" errors):
 //      node tools/load-test.mjs --dry-run
@@ -38,7 +40,7 @@ const pi = args.indexOf('--parallel');
 const PARALLEL = pi >= 0 ? Math.max(2, Math.min(20, Number(args[pi + 1]) || 10)) : 10;
 const KEY = process.env.ANTHROPIC_API_KEY || '';
 if (!DRY && !KEY) {
-  console.error('No API key found. In PowerShell first run:\n  $env:ANTHROPIC_API_KEY = Read-Host "Paste your API key"\nor try the script for free with --dry-run');
+  console.error('No API key found. In PowerShell first run (the key shows as *****):\n  $s = Read-Host "Paste your API key" -AsSecureString\n  $env:ANTHROPIC_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))\nor try the script for free with --dry-run');
   process.exit(1);
 }
 

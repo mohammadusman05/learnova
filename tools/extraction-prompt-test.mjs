@@ -1,8 +1,10 @@
 // ============================================================
 // EXTRACTION PROMPT TEST (mid-sem promise: "prompt v1 vs v2 for concept extraction"; TA points 6 and 7)
 //
-//   PowerShell (the key is typed in hidden, never shown or saved):
-//      $env:ANTHROPIC_API_KEY = Read-Host "Paste your API key"
+//   PowerShell (the key shows as ***** while you paste it, and is kept only for this PowerShell window):
+//      $s = Read-Host "Paste your API key" -AsSecureString
+//      $env:ANTHROPIC_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
+//   Never paste the key as plain text: a plain Read-Host shows it on screen, and typing it inside a command saves it in history.
 //      node tools/extraction-prompt-test.mjs <folder-with-the-PDFs>
 //   Try it without a key or any cost (pretend replies):  add --dry-run
 //
@@ -32,7 +34,7 @@ const DRY = args.includes('--dry-run');
 const pdfDir = args.find((a) => !a.startsWith('--'));
 const KEY = process.env.ANTHROPIC_API_KEY || '';
 if (!pdfDir || !fs.existsSync(pdfDir)) { console.log('Usage: node tools/extraction-prompt-test.mjs <folder-with-the-PDFs> [--dry-run]'); process.exit(1); }
-if (!DRY && !KEY) { console.error('No API key found. In PowerShell first run:\n  $env:ANTHROPIC_API_KEY = Read-Host "Paste your API key"\nor try the script for free with --dry-run'); process.exit(1); }
+if (!DRY && !KEY) { console.error('No API key found. In PowerShell first run (the key shows as *****):\n  $s = Read-Host "Paste your API key" -AsSecureString\n  $env:ANTHROPIC_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))\nor try the script for free with --dry-run'); process.exit(1); }
 
 if (DRY) {   // pretend Claude: a few concepts per call, and an empty merge
   let n = 0;
