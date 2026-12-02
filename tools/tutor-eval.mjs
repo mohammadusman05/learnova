@@ -2,7 +2,9 @@
 // TUTOR EVALUATION (TA point 19) — is the tutor accurate, grounded and faithful?
 //
 // 1) Score the tutor on a test sheet of questions (needs your Anthropic API key):
-//      PowerShell:  $env:ANTHROPIC_API_KEY="sk-ant-..."
+//      PowerShell (the key shows as ***** and is not saved in the command history):
+//        $s = Read-Host "Paste your API key" -AsSecureString
+//        $env:ANTHROPIC_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
 //      node tools/tutor-eval.mjs <questions.csv> <folder-with-the-PDFs>
 //      add --batch for half price (TA point 20): all requests go to Anthropic's Message Batches API at once;
 //      results usually come within minutes but can take up to 24 hours (the script waits and checks every 30 s).
@@ -104,7 +106,7 @@ if (args[0] === '--agreement') {
   const GENERAL_TUTOR_SYSTEM = `You are an expert AI tutor for "this course". Explain concepts clearly with examples and analogies. Use line breaks for readability.`;
   const KEY = process.env.ANTHROPIC_API_KEY;
   if (!qFile || !pdfDir) { usage(); process.exitCode = 1; }
-  else if (!KEY) { console.log('Set your API key first, e.g. in PowerShell:  $env:ANTHROPIC_API_KEY="sk-ant-..."'); process.exitCode = 1; }
+  else if (!KEY) { console.log('Set your API key first. In PowerShell (the key shows as *****):\n  $s = Read-Host "Paste your API key" -AsSecureString\n  $env:ANTHROPIC_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))'); process.exitCode = 1; }
   else {
     const HEADERS = { 'content-type': 'application/json', 'x-api-key': KEY, 'anthropic-version': '2023-06-01' };
     const spent = { input: 0, output: 0, calls: 0, batchInput: 0, batchOutput: 0, batchCalls: 0 };

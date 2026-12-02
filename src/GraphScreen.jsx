@@ -235,13 +235,17 @@ const KnowledgeGraph = ({ subject, filterDocId, onGraphChange, onStudy, onRechec
         <div className="kg-progress-left">
           <div className="kg-progress-title">
             <b>{view.counts.done} of {view.counts.all} concepts done</b>
-            {hoverSeg && view.info[hoverSeg]
-              ? <span className="kg-seg-info"><b style={{fontSize:13,color:"var(--t1)"}}>{view.info[hoverSeg].name}</b> · {view.info[hoverSeg].score}% · {SEG_STATUS[view.info[hoverSeg].status] || "Not started"}</span>
-              : <span>Each box is one concept — point at a box to see which. Tap a card to light up what it needs.</span>}
+            <span>Tap a card to light up what it needs</span>
           </div>
           <div className="kg-bar" style={barIds.length > 60 ? {gap:1} : null}>
             {barIds.map(id => <span key={id} className={`kg-seg${segClass(id)}${hoverSeg === id ? " kg-seg-hover" : ""}`} title={`${view.info[id].name} · ${view.info[id].score}%`}
               onMouseEnter={() => setHoverSeg(id)} onMouseLeave={() => setHoverSeg(h => (h === id ? null : h))}/>)}
+          </div>
+          {/* one line of fixed height, so pointing at a box never moves the boxes (no jumping) */}
+          <div className="kg-seg-line">
+            {hoverSeg && view.info[hoverSeg]
+              ? <><b>{view.info[hoverSeg].name}</b> · {view.info[hoverSeg].score}% · {SEG_STATUS[view.info[hoverSeg].status] || "Not started"}</>
+              : "Each box is one concept — point at a box to see which"}
           </div>
           <div className="kg-legend">
             <span><i className="kg-sw kg-seg-done"/>Done ({MASTERY_THRESHOLD}%+)</span>
