@@ -4,6 +4,7 @@ import { EXTRACT_PROMPT, MERGE_PROMPT, stripRepeatedLines, splitIntoPartsWithOff
 import { linkNewDocument } from './prereqLinks.js';
 import { LECTURE_GUARD } from './privacy.js';
 import { extractPdfText, looksScanned } from './pdfText.js';
+import { readOfficeText, LEGACY_OFFICE } from './officeText.js';
 import { makeCaller, requestClaude } from './claudeApi.js';
 const UploadScreen = ({ subject, onUpdate, apiKey }) => {
   const [drag,setDrag]=useState(false);
@@ -85,49 +86,21 @@ const UploadScreen = ({ subject, onUpdate, apiKey }) => {
       reader.readAsArrayBuffer(file); return;
     }
 
-    // ...
-    if(["docx","doc"].includes(ext)){
-      setLoading(true); setStep("Reading Word document...");
+    // Word, PowerPoint and Excel: these files are zip folders of XML, so they are unzipped and their text read
+    // (officeText.js). PowerPoint slides are kept as pages, so citations name the slide ("p.6" = slide 6).
+    if(["docx","pptx","xlsx","doc","ppt","xls"].includes(ext)){
+      if(LEGACY_OFFICE[ext]){ setError(`Old .${ext} files can't be read. Open the file, save it as .${LEGACY_OFFICE[ext]} or PDF, and upload that.`); return; }
+      const kind={docx:"Word document",pptx:"PowerPoint slides",xlsx:"Excel sheet"}[ext];
+      setLoading(true); setStep(`Reading ${kind}...`);
       const reader=new FileReader();
       reader.onload=async(e)=>{
         try{
-          // ...
-          const arr=new Uint8Array(e.target.result);
-          const decoder=new TextDecoder("utf-8");
-          const raw=decoder.decode(arr);
-          // ...
-          const matches=raw.match(/<w:t[^>]*>([^<]+)<\/w:t>/g)||[];
-          let text=matches.map(m=>m.replace(/<[^>]+>/g,"")).join(" ");
-          if(text.trim().length>50){
-            await processText(text);
-          } else {
-            // ...
-            setStep(""); setLoading(false);
-            alert("Could not extract text from this Word file. Please copy-paste the content into the text box below.");
+          const r=await readOfficeText(e.target.result, ext);
+          if(r.text.trim().length<30){
+            setError(`No readable text found in this ${kind}. If it is mostly pictures, save it as PDF and upload that.`); setStep(""); setLoading(false); return;
           }
-        } catch(err){ setError("Word Error: "+err.message); setStep(""); setLoading(false); }
-      };
-      reader.readAsArrayBuffer(file); return;
-    }
-
-    // ...
-    if(["xlsx","xls","pptx","ppt"].includes(ext)){
-      setLoading(true); setStep(`Reading ${ext.toUpperCase()}...`);
-      const reader=new FileReader();
-      reader.onload=async(e)=>{
-        try{
-          const decoder=new TextDecoder("utf-8","{ fatal:false }");
-          const raw=decoder.decode(new Uint8Array(e.target.result));
-          // ...
-          const matches=raw.match(/<(?:t|a:t)[^>]*>([^<]+)<\/(?:t|a:t)>/g)||[];
-          let text=matches.map(m=>m.replace(/<[^>]+>/g,"")).join(" ");
-          if(text.trim().length>30){
-            await processText(text, file.name, ext.toUpperCase());
-          } else {
-            setStep(""); setLoading(false);
-            alert("Could not extract text from this file. Please copy-paste the content into the text box below.");
-          }
-        } catch(err){ setError("File Error: "+err.message); setStep(""); setLoading(false); }
+          await processText(r.text, file.name, ext.toUpperCase(), r.pages?{pages:r.pages}:{});
+        } catch(err){ setError(`${kind} error: ${err.message}`); setStep(""); setLoading(false); }
       };
       reader.readAsArrayBuffer(file); return;
     }
