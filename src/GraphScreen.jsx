@@ -237,7 +237,7 @@ const KnowledgeGraph = ({ subject, filterDocId, onGraphChange, onStudy, onRechec
             <b>{view.counts.done} of {view.counts.all} concepts done</b>
             <span>Tap a card to light up what it needs</span>
           </div>
-          <div className="kg-bar" style={barIds.length > 60 ? {gap:1} : null}>
+          <div className="kg-bar" style={{"--n": String(barIds.length)}}>{/* one row for a few concepts; wraps onto more rows for many, every box at least 8 px */}
             {barIds.map(id => <span key={id} className={`kg-seg${segClass(id)}${hoverSeg === id ? " kg-seg-hover" : ""}`} title={`${view.info[id].name} · ${view.info[id].score}%`}
               onMouseEnter={() => setHoverSeg(id)} onMouseLeave={() => setHoverSeg(h => (h === id ? null : h))}/>)}
           </div>
