@@ -1,5 +1,5 @@
 // ============================================================
-// SEARCH TEST (TA point 11) — does Learnova's RAG search find the right page?
+// SEARCH TEST (feedback point 11) — does Learnova's RAG search find the right page?
 //
 // Usage (from C:\learnova):
 //   node tools/search-test.mjs <labels.csv> <folder-with-the-PDFs>

@@ -1,5 +1,5 @@
 // ============================================================
-// GRAPH COMPARISON (TA point 20 follow-up; feeds points 5, 7 and 13)
+// GRAPH COMPARISON (feedback point 20 follow-up; feeds points 5, 7 and 13)
 // Does Learnova build the same knowledge graph every time it reads the same PDFs?
 //
 // 1) Several people (or one person in several subjects "Run 1"…"Run 5") upload the SAME PDFs in the SAME order,

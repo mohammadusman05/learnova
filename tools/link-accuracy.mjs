@@ -1,5 +1,5 @@
 // ============================================================
-// LINK ACCURACY (TA point 13) — how often are Learnova's prerequisite links right?
+// LINK ACCURACY (feedback point 13) — how often are Learnova's prerequisite links right?
 //
 // 1) Score the portal's links against an answer key written by people:
 //      node tools/link-accuracy.mjs <links.csv> <answer-key.csv>

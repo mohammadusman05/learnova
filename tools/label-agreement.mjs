@@ -1,5 +1,5 @@
 // ============================================================
-// LABEL AGREEMENT (TA point 5 — annotation consistency; used in points 6, 7 and 9)
+// LABEL AGREEMENT (feedback point 5 — annotation consistency; used in points 6, 7 and 9)
 // Two people label the same items separately. How much do they agree, beyond chance?
 //
 // 0) Make the labelling sheet for concept size (point 6) from an exported subject:

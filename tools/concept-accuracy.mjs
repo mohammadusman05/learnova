@@ -1,5 +1,5 @@
 // ============================================================
-// CONCEPT ACCURACY (TA point 7 — gold concept list; also used in point 6)
+// CONCEPT ACCURACY (feedback point 7 — gold concept list; also used in point 6)
 //
 // 1) Merge the concept lists from several LLMs into one review sheet:
 //      node tools/concept-accuracy.mjs --merge chatgpt-L01.csv gemini-L01.csv claude-L01.csv

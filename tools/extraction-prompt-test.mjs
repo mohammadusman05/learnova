@@ -1,5 +1,5 @@
 // ============================================================
-// EXTRACTION PROMPT TEST (mid-sem promise: "prompt v1 vs v2 for concept extraction"; TA points 6 and 7)
+// EXTRACTION PROMPT TEST (mid-sem promise: "prompt v1 vs v2 for concept extraction"; feedback points 6 and 7)
 //
 //   PowerShell (the key shows as ***** while you paste it, and is kept only for this PowerShell window):
 //      $s = Read-Host "Paste your API key" -AsSecureString
@@ -13,7 +13,7 @@
 //   v1  = the MID-SEM method (code of 2 Oct 2026, commit baeface): one call per PDF, its prompt ("5-15 concepts"),
 //         only the first 3,000 characters of each PDF, default temperature; a name already found counts once
 //   v1w = the same mid-sem prompt, but given the WHOLE PDF text (shows how much was lost by the 3,000-character cut)
-//   v2  = TODAY's method (after TA point 6): the concept definition prompt on every part of the PDF, temperature 0,
+//   v2  = TODAY's method (after feedback point 6): the concept definition prompt on every part of the PDF, temperature 0,
 //         duplicates merged by the same AI merge step the portal uses (src/conceptExtraction.js, UploadScreen.jsx)
 // Both prompts were written before the gold list existed (gold list: 30 Nov – 1 Dec 2026), so neither was tuned on it.
 // The PDF text is read the same way for all three (the portal's pdf.js reader), so only the extraction step differs.
