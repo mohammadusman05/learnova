@@ -2,7 +2,7 @@
 
 The point 9 tests use fake ("synthetic") learners made with the BKT rules: each fake learner either
 knows a skill or not, guesses / slips with some chance, and may learn after every question.
-TA question: are those fake learners realistic?
+Question (feedback point 10): are those fake learners realistic?
 
 What this script does:
   1. Real students = the 20% of ASSISTments students that Test A kept aside (never used for fitting).

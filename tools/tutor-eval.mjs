@@ -1,19 +1,19 @@
 // ============================================================
-// TUTOR EVALUATION (TA point 19) — is the tutor accurate, grounded and faithful?
+// TUTOR EVALUATION (feedback point 19) — is the tutor accurate, grounded and faithful?
 //
 // 1) Score the tutor on a test sheet of questions (needs your Anthropic API key):
 //      PowerShell (the key shows as ***** and is not saved in the command history):
 //        $s = Read-Host "Paste your API key" -AsSecureString
 //        $env:ANTHROPIC_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
 //      node tools/tutor-eval.mjs <questions.csv> <folder-with-the-PDFs>
-//      add --batch for half price (TA point 20): all requests go to Anthropic's Message Batches API at once;
+//      add --batch for half price (feedback point 20): all requests go to Anthropic's Message Batches API at once;
 //      results usually come within minutes but can take up to 24 hours (the script waits and checks every 30 s).
 //      At the end it prints the tokens used and what the run cost.
 //    questions.csv columns (see tools/tutor-eval-questions-template.csv):
 //      pdf_file, concept_name, question, answer_key
 //      answer_key filled  → "key" question: the tutor's answer is compared with the answer key (correct / partly / incorrect)
 //      answer_key empty   → "open" question: an LLM judge scores it with a fixed rubric (1–5 each:
-//                           correctness, groundedness, completeness, clarity) — as TA 2 suggested
+//                           correctness, groundedness, completeness, clarity)
 //    Every answer is also checked statement by statement against the lecture pages (groundedness %),
 //    with exactly the same prompts the portal uses.
 //    About 1 in 5 rows is marked human_check = yes: a person fills human_verdict (key questions) or
@@ -37,7 +37,7 @@ import { retrieve, passagesForPrompt, setEmbedderForTests } from '../src/retriev
 import { exJSON } from '../src/utils.js';
 
 const MODEL = "claude-haiku-4-5-20251001"; // the same model as the portal
-const BATCH_DISCOUNT = 0.5;                  // TA point 20: the Message Batches API costs half
+const BATCH_DISCOUNT = 0.5;                  // feedback point 20: the Message Batches API costs half
 const args = process.argv.slice(2);
 const usage = () => {
   console.log('Score the tutor:   node tools/tutor-eval.mjs <questions.csv> <folder-with-the-PDFs> [--batch] [--general]   (set ANTHROPIC_API_KEY first)');
@@ -100,7 +100,7 @@ if (args[0] === '--agreement') {
 // MODE 1 — run the tutor on the test sheet and score it
 // ============================================================
   const [qFile, pdfDir] = args.filter(a => !a.startsWith('--'));
-  const BATCH = args.includes('--batch');   // TA point 20: Anthropic's Message Batches API — half price, answers within 24 hours
+  const BATCH = args.includes('--batch');   // feedback point 20: Anthropic's Message Batches API — half price, answers within 24 hours
   const GENERAL = args.includes('--general'); // mid-sem promise: the same test for the general-knowledge tutor (no lecture passages)
   // the portal's "From Knowledge Base" explanation instruction (LearnScreen), used as the general-knowledge tutor
   const GENERAL_TUTOR_SYSTEM = `You are an expert AI tutor for "this course". Explain concepts clearly with examples and analogies. Use line breaks for readability.`;
@@ -264,7 +264,7 @@ ${LECTURE_GUARD}`;
     console.log(`\nRUBRIC, LLM as judge (open questions): ${openRows.length}   — average out of 5`);
     for (const k of ['correctness', 'groundedness', 'completeness', 'clarity']) console.log(`  ${k.padEnd(13)} ${fmt(mean(openRows.map(r => Number(r[`rubric_${k}`]))))}`);
     console.log(`\nGROUNDEDNESS (statements supported by the lecture pages, all answers): ${g.length ? Math.round(mean(g)) + '%' : '–'} on average`);
-    // TA point 20: what this run cost
+    // feedback point 20: what this run cost
     const p = PRICES[MODEL];
     const normal = (spent.input * p.input + spent.output * p.output) / 1e6;
     const batch = (spent.batchInput * p.input + spent.batchOutput * p.output) * BATCH_DISCOUNT / 1e6;

@@ -1,4 +1,4 @@
-GOLD CONCEPT LIST — PROMPT FOR CHATGPT, GEMINI AND CLAUDE (TA point 7)
+GOLD CONCEPT LIST — PROMPT FOR CHATGPT, GEMINI AND CLAUDE (feedback point 7)
 Use exactly the same prompt in every LLM, one PDF at a time. Attach the PDF (or paste its text), then paste everything
 between the two lines below. Save each answer as a .csv file named after the LLM and the PDF,
 e.g. chatgpt-L01.csv, gemini-L01.csv, claude-L01.csv (in Excel: paste → Data → Text to Columns → Comma, or save from Notepad as .csv).

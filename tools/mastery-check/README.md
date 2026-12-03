@@ -1,9 +1,9 @@
-# Mastery check — TA points 9 and 10
+# Mastery check — feedback points 9 and 10
 
 These scripts test Learnova's mastery number (BKT) **outside the portal**, on public real-student data.
 Nothing here changes the app.
 
-| File | What it does | TA point |
+| File | What it does | Feedback point |
 |---|---|---|
 | `learnova_mastery.py` | Exact Python copy of Learnova's mastery rule (`bktUpdate` in `src/utils.js`) and the old rule | 9 |
 | `bkt_fit.py` | Measures the 4 BKT settings (start, learn, guess, slip) from real answers | 9, 10 |
